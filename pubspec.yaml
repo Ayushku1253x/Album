@@ -1,0 +1,20 @@
+name: yaadkosh
+description: Private offline photo organizer
+publish_to: none
+version: 1.0.0+1
+environment:
+  sdk: ^3.5.0
+dependencies:
+  flutter:
+    sdk: flutter
+  photo_manager: any
+  google_mlkit_face_detection: any
+  google_mlkit_image_labeling: any
+  google_mlkit_text_recognition: any
+  path_provider: any
+  share_plus: any
+  local_auth: any
+  file_selector: any
+  face_detection_tflite: ^6.10.1
+flutter:
+  uses-material-design: true
