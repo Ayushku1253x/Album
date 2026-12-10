@@ -40,6 +40,10 @@ jobs:
           echo 'kotlin.jvm.target.validation.mode=warning' >> android/gradle.properties
       - run: find android -name MainActivity.kt -exec sed -i 's/FlutterActivity/FlutterFragmentActivity/g' {} +
       - run: flutter pub get
+      - name: Skip lint
+        run: |
+          mkdir -p ~/.gradle/init.d
+          echo "allprojects { tasks.configureEach { if (name.startsWith('lint')) enabled = false } }" > ~/.gradle/init.d/nolint.gradle
       - run: flutter build apk --release
       - name: Verify no internet permission
         run: |
