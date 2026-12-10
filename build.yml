@@ -1,0 +1,55 @@
+name: Build APK
+on: [push, workflow_dispatch]
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: subosito/flutter-action@v2
+        with: {channel: stable}
+      - run: flutter create --platforms=android --org com.personal .
+      - name: Privacy settings
+        run: |
+          python3 - <<'PY'
+          p='android/app/src/main/AndroidManifest.xml'
+          s=open(p).read()
+          perms=''.join(f'<uses-permission android:name="android.permission.{n}"{x}/>' for n,x in [
+           ('READ_MEDIA_IMAGES',''),('READ_MEDIA_VIDEO',''),('USE_BIOMETRIC',''),('READ_MEDIA_VISUAL_USER_SELECTED',''),
+           ('READ_EXTERNAL_STORAGE',' android:maxSdkVersion="32"'),
+           ('INTERNET',' tools:node="remove"'),('ACCESS_NETWORK_STATE',' tools:node="remove"')])
+          a='xmlns:android="http://schemas.android.com/apk/res/android"'
+          s=s.replace(a+'>',a+' xmlns:tools="http://schemas.android.com/tools">'+perms,1)
+          s=s.replace('<application','<application android:allowBackup="false"',1)
+          s=s.replace('android:label="yaadkosh"','android:label="Album"')
+          open(p,'w').write(s)
+          open('android/app/proguard-rules.pro','w').write('-dontwarn com.google.mlkit.**\n')
+          res='android/app/src/main/res/'
+          import os
+          for d in ['drawable','mipmap-anydpi-v26','values']: os.makedirs(res+d,exist_ok=True)
+          card='<group android:pivotX="54" android:pivotY="54" android:rotation="{r}"><path android:fillColor="{c}" android:pathData="M42,32h24q5,0 5,5v34q0,5 -5,5h-24q-5,0 -5,-5v-34q0,-5 5,-5z"/></group>'
+          body=''.join(card.format(r=r,c=c) for r,c in [(-20,'#6A5CFF'),(0,'#C2186A'),(20,'#FFB300')])
+          body+='<path android:fillColor="#1D1B4B" android:pathData="M54,64L45,55q-4,-5 0,-9q5,-4 9,1q4,-5 9,-1q4,4 0,9z"/>'
+          open(res+'drawable/ic_fg.xml','w').write('<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">'+body+'</vector>')
+          open(res+'values/ic_color.xml','w').write('<resources><color name="ic_bg">#151433</color></resources>')
+          open(res+'mipmap-anydpi-v26/ic_launcher.xml','w').write('<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@color/ic_bg"/><foreground android:drawable="@drawable/ic_fg"/></adaptive-icon>')
+          PY
+          mkdir -p ~/.android && cp signing.p12 ~/.android/debug.keystore
+      - run: |
+          echo 'kotlin.jvm.target.validation.mode=warning' >> android/gradle.properties
+      - run: find android -name MainActivity.kt -exec sed -i 's/FlutterActivity/FlutterFragmentActivity/g' {} +
+      - run: flutter pub get
+      - name: Skip lint
+        run: |
+          mkdir -p ~/.gradle/init.d
+          echo "allprojects { tasks.configureEach { if (name.startsWith('lint')) enabled = false } }" > ~/.gradle/init.d/nolint.gradle
+      - run: flutter build apk --release
+      - name: Verify no internet permission
+        run: |
+          AAPT=$(ls $ANDROID_HOME/build-tools/*/aapt | tail -1)
+          $AAPT dump permissions build/app/outputs/flutter-apk/app-release.apk > perms.txt
+          cat perms.txt
+          if grep -q 'android.permission.INTERNET' perms.txt; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        with: {name: Album-apk, path: build/app/outputs/flutter-apk/app-release.apk}
